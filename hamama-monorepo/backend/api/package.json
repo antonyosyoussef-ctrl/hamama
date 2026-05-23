@@ -1,0 +1,92 @@
+{
+  "name": "@hamama/backend-api",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "build": "nest build",
+    "dev": "nest start --watch --type-check false",
+    "dev:transpile": "ts-node --transpile-only -r tsconfig-paths/register src/main.ts",
+    "start": "node dist/main",
+    "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:cov": "jest --coverage",
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "type-check": "tsc --noEmit",
+    "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:generate": "prisma generate",
+    "db:studio": "prisma studio",
+    "encryption:migrate-existing": "ts-node --transpile-only prisma/encrypt-existing-pii.ts",
+    "encryption:rotate": "ts-node --transpile-only prisma/rotate-encryption-key.ts",
+    "load-test:seed": "node --loader ts-node/esm scripts/load-tests/seed-load-test-data.ts"
+  },
+  "prisma": {
+    "seed": "ts-node prisma/seed.ts"
+  },
+  "dependencies": {
+    "@hamama/shared-types": "workspace:*",
+    "@nestjs/bullmq": "^10.2.3",
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/schedule": "^4.1.2",
+    "cron": "^3.2.1",
+    "@prisma/client": "^5.22.0",
+    "@sentry/nestjs": "^10.47.0",
+    "@sentry/node": "^10.50.0",
+    "@sentry/profiling-node": "^10.47.0",
+    "@vonage/server-sdk": "^3.21.0",
+    "agora-token": "^2.0.5",
+    "bullmq": "^5.34.7",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "firebase-admin": "^12.0.0",
+    "ioredis": "^5.3.0",
+    "multer": "^1.4.5-lts.1",
+    "nodemailer": "^6.9.0",
+    "reflect-metadata": "^0.2.0",
+    "rxjs": "^7.8.0",
+    "twilio": "^5.4.0"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/schematics": "^11.0.0",
+    "@nestjs/testing": "^11.0.0",
+    "@types/express": "^4.17.0",
+    "@types/jest": "^29.5.0",
+    "@types/js-yaml": "^4.0.9",
+    "@types/multer": "^1.4.12",
+    "@types/nodemailer": "^6.4.0",
+    "@types/node": "^22.0.0",
+    "@types/supertest": "^6.0.0",
+    "jest": "^29.7.0",
+    "js-yaml": "^4.1.1",
+    "prisma": "^5.22.0",
+    "source-map-support": "^0.5.21",
+    "supertest": "^6.3.0",
+    "ts-jest": "^29.1.0",
+    "ts-loader": "^9.5.0",
+    "ts-node": "^10.9.1",
+    "tsconfig-paths": "^4.2.0",
+    "typescript": "^5.5.0"
+  },
+  "jest": {
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
+    "rootDir": "src",
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": {
+      "^.+\\.(t|j)s$": "ts-jest"
+    },
+    "collectCoverageFrom": [
+      "**/*.(t|j)s"
+    ],
+    "coverageDirectory": "../coverage",
+    "testEnvironment": "node"
+  }
+}

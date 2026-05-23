@@ -1,0 +1,10 @@
+{
+  "name": "@hamama/config",
+  "version": "0.0.1",
+  "private": true,
+  "exports": {
+    "./tsconfig/*": "./tsconfig/*.json",
+    "./eslint-config": "./eslint-config/index.js",
+    "./posthog": "./posthog.ts"
+  }
+}

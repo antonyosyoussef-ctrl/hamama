@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@hamama/shared-types": ["../../packages/shared-types/src/index.ts"],
+      "@hamama/shared-types/*": ["../../packages/shared-types/src/*"]
+    }
+  }
+}

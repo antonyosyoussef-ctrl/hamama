@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Hamama Customer",
+    "slug": "hamama-customer",
+    "version": "1.0.0",
+    "scheme": "hamama-customer",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.hamama.customer"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.hamama.customer"
+    },
+    "plugins": ["expo-router", "@sentry/react-native/expo"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

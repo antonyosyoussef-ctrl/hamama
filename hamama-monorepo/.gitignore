@@ -1,0 +1,54 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Turbo cache
+.turbo/
+
+# Environment variables
+.env
+.env.local
+.env.development
+.env.staging
+.env.production
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Keep example env files (safe to commit)
+!.env.example
+!.env.development.example
+!.env.staging.example
+!.env.production.example
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Expo
+.expo/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+web-build/
+
+# Coverage
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*

@@ -1,0 +1,13 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": ".",
+  "testEnvironment": "node",
+  "testRegex": ".e2e-spec.ts$",
+  "transform": {
+    "^.+\\.(t|j)s$": ["ts-jest", { "tsconfig": "<rootDir>/tsconfig.test.json" }]
+  },
+  "moduleNameMapper": {
+    "^@vonage/server-sdk$": "<rootDir>/../src/__mocks__/@vonage/server-sdk.ts",
+    "^multer$": "<rootDir>/../src/__mocks__/multer.ts"
+  }
+}

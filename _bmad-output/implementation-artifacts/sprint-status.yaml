@@ -1,0 +1,216 @@
+# generated: 2026-04-02
+# last_updated: 2026-05-07
+# Story/Epic planning update 2026-05-07: Added Epic 12 Phase-3 Expansion backlog from PRD Phase 3 scope (AI recommendations, recipe-to-cart, Arabic voice ordering, B2B corporate catering, Hamama Pay, dark-store pilot, multi-city controls).
+# project: mobil app حمامة
+# project_key: NOKEY
+# tracking_system: file-system
+# story_location: _bmad-output/implementation-artifacts
+
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+#
+# Epic Status Transitions:
+#   - backlog → in-progress: Automatically when first story is created (via create-story)
+#   - in-progress → done: Manually when all stories reach 'done' status
+#
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created in stories folder
+#   - in-progress: Developer actively working on implementation
+#   - review: Ready for code review (via Dev's code-review workflow)
+#   - done: Story completed
+#
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+#
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when first story is created
+# - Stories can be worked in parallel if team capacity allows
+# - SM typically creates next story after previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+
+generated: 2026-04-02
+last_updated: 2026-05-07  # Epic 14 Phase-5 complete: all 3 stories (14-1 through 14-3) implemented and story files updated to done. Epic 13 Phase-4 complete: all 5 stories (13-1 through 13-5) verified implemented and story files updated to done. 32 backend tests pass. # Story 12.8 (multi-city expansion) done: 27 files changed, 17 backend + customer tests passing. Epic 12 Phase-3 complete. # Bob (SM) created stories 12-2 through 12-8 from backlog using bmad-create-story; all set to ready-for-dev. # Story 12-1 code review done 2026-05-07 (fixed: ShopProductCard flashDeal prop conditional spread to satisfy exactOptionalPropertyTypes; 5 backend + 3 customer tests passing; shared-types + api-client build clean). Story 12-1 implementation complete — moved to review. Story 11-5 code review done 2026-05-07 (fixed: fake timers added to flash-deal-form.test.tsx to prevent post-teardown animation errors; changed carousel afterEach to clearAllTimers; ran prisma generate to add FlashDeal to PrismaClient types — 32 tests passing: 18 backend + 6 merchant + 8 customer). Story 11-4 code review done 2026-05-07 (fixed: items→transactions rename + balance added to getHistory response; created loyalty-history.test.tsx with 6 passing tests; added getHistory tests to loyalty.service.spec.ts). Story 11-3 code review done 2026-05-07 (fixed: fake timers in group-cart.test.tsx to prevent post-teardown ReferenceError; added missing customerSubscription mock to create-order.service.spec.ts). Story 11-1 code review done 2026-05-07 (fixed: discountPct display bug, test file renamed .spec→.test, Hamama Plus badge added to profile, customer jest env fixed with NativeModules+babel+testing-library stubs). Epic 11 planned (5 stories: 11-1 through 11-5) — all ready-for-dev. Phase-2 growth features from PRD: Hamama Plus, scheduled orders, group cart, loyalty points, flash deals.
+# Story 5-3 code review done 2026-05-07 (added OrderAlertModal.spec.tsx: 9 tests covering foreground modal, accept, expired state, auto-dismiss)
+# Story 5-2 code review done 2026-05-07 (mock patches: regex + getByRole; useMemo for getPendingOrderIds; OrderCard error state)
+# Story 4-5 done after full cycle (dev + code-review + e2e tests): 2026-04-14
+# Story 5-1 done after full cycle (dev + code-review + e2e tests): 2026-04-14
+# Epic 4 complete!
+# Story 4-4 done after full cycle (dev + code-review + e2e tests): 2026-04-14
+# Story 4-3 done after full cycle (dev + code-review + e2e tests): 2026-04-14
+# Story 1-2 done after full cycle (dev + code-review + e2e tests): 2026-04-03
+# Story 1-3 done after full cycle (dev + code-review + e2e tests): 2026-04-09
+# Story 1-4 done after full cycle (dev + code-review + e2e tests): 2026-04-09
+# Story 1-5 done after full cycle (dev + code-review + e2e tests): 2026-04-09
+# Story 1-6 done after full cycle (dev + code-review + e2e tests): 2026-04-09
+# Story 2-1 done after full cycle (dev + code-review + e2e tests): 2026-04-09
+# Story 2-2 done after full cycle (dev + code-review + e2e tests): 2026-04-09
+# Story 2-3 done after full cycle (dev + code-review + e2e tests): 2026-04-09
+# Story 2-4 done after full cycle (dev + code-review + e2e tests): 2026-04-09  # Story 2-5 done after full cycle (dev + code-review + e2e tests): 2026-04-13
+# Story 2-6 done after full cycle (dev + code-review + e2e tests): 2026-04-13 � Epic 2 complete!
+# Story 3-1 done after full cycle (dev + code-review + e2e tests): 2026-04-14
+# Story 3-3 done after full cycle (dev + code-review + e2e tests): 2026-04-14
+# Story 3-4 done after full cycle (dev + code-review + e2e tests): 2026-04-14
+# Story 3-5 done after full cycle (dev + code-review + e2e tests): 2026-04-14
+# Story 3-6 done after full cycle (dev + code-review + e2e tests): 2026-04-14
+# Story 3-7 done after full cycle (dev + code-review + e2e tests): 2026-04-14
+# Story 4-1 done after full cycle (dev + code-review + e2e tests): 2026-04-14
+# Story 4-2 done after full cycle (dev + code-review + e2e tests): 2026-04-14
+project: mobil app حمامة
+project_key: NOKEY
+tracking_system: file-system
+story_location: _bmad-output/implementation-artifacts
+
+development_status:
+  # ─── Epic 1: Foundation — Monorepo, Infrastructure & Design System ───
+  epic-1: done
+  1-1-turborepo-monorepo-and-shared-types-foundation: done
+  1-2-postgresql-database-schema-with-multi-tenancy: done
+  1-3-firebase-auth-integration-and-role-guards: done
+  1-4-ci-cd-pipelines-and-vps-infrastructure: done
+  1-5-monitoring-and-error-tracking-setup: done
+  1-6-hamama-design-system-and-apptheme: done
+  epic-1-retrospective: optional
+
+  # ─── Epic 2: Authentication & Identity — All User Types ───
+  epic-2: done
+  2-1-otp-phone-registration-customer-merchant-and-driver: done
+  2-2-otp-login-returning-users-all-types: done
+  2-3-driver-identity-verification-upload: done
+  2-4-merchant-activation-via-admin-approval: done
+  2-5-session-persistence-and-logout: done
+  2-6-privacy-consent-and-data-deletion: done
+  epic-2-retrospective: optional
+
+  # ─── Epic 3: Customer Product Discovery & Cart-First UX ───
+  epic-3: done  # Epic 3 complete!
+  3-1-gps-location-detection-and-neighborhood-assignment: done
+  3-2-save-multiple-delivery-addresses: done  # completed: 15 backend unit tests + 13 E2E tests
+  3-3-home-screen-balanced-and-personalized-layout: done
+  3-4-product-search-across-all-neighborhood-merchants: done
+  3-5-category-browsing: done
+  3-6-multi-merchant-cart-management: done
+  3-7-one-tap-reorder-from-order-history: done
+  epic-3-retrospective: optional
+
+  # ─── Epic 4: Order Placement, Payment & Real-Time Tracking ───
+  epic-4: done  # Epic 4 complete!
+  4-1-checkout-flow-location-confirm-and-payment-selection: done
+  4-2-cash-on-delivery-payment: done
+  4-3-vodafone-cash-and-instapay-payment: done
+  4-4-order-cancellation-before-merchant-acceptance: done
+  4-5-real-time-order-status-tracking: done
+  epic-4-retrospective: optional
+
+  # ─── Epic 5: Merchant Order Fulfillment & Offline Resilience ───
+  epic-5: done  # Epic 5 complete!
+  5-1-field-agent-merchant-onboarding-flow: done
+  5-2-two-button-merchant-interface-new-and-ready-orders: done
+  5-3-audio-alert-and-lock-screen-order-acceptance: done
+  5-4-offline-order-queue-with-auto-sync: done
+  5-5-one-tap-inventory-management-out-of-stock-hide: done
+  epic-5-retrospective: optional
+
+  # ─── Epic 6: Driver Delivery Operations & Instant Cashout ───
+  epic-6: done  # Epic 6 complete!
+  6-1-driver-assignment-and-multi-stop-route-display: done
+  6-2-per-merchant-pickup-confirmation: done
+  6-3-delivery-photo-confirmation: done
+  6-4-instant-cashout-to-vodafone-cash: done
+  6-5-driver-earnings-dashboard: done
+  6-6-star-driver-badge-and-performance-visibility: done
+  6-7-vip-driver-tier-and-progression-screen: done
+  epic-6-retrospective: optional
+
+  # ─── Epic 7: Trust, Ratings, Referrals & First-Order Delight ───
+  epic-7: done  # Epic 7 complete!
+  7-1-driver-identity-card-before-arrival: done
+  7-2-one-tap-emoji-rating-flow: done
+  7-3-referral-link-generation-and-auto-apply: done
+  7-4-first-order-delightmoment-animation: done
+  7-5-senior-profile-trusted-driver-routing-and-remote-notification: done
+  7-6-merchant-public-rating-display: done
+  epic-7-retrospective: optional
+
+  # ─── Epic 8: Merchant Business Tools & Subscription Management ───
+  epic-8: done  # Epic 8 complete!
+  8-1-merchant-earnings-dashboard: done
+  8-2-subscription-tier-display-and-feature-comparison: done
+  8-3-weekly-top-seller-celebratory-notification: done
+  8-4-7-day-trial-expiry-alert-and-subscription-gate: done
+  epic-8-retrospective: optional
+
+  # ─── Epic 9: Platform Administration Dashboard ───
+  epic-9: done  # Epic 9 complete!
+  9-1-real-time-order-monitoring-dashboard: done
+  9-2-merchant-approval-workflow: done
+  9-3-account-activation-and-deactivation: done
+  9-4-platform-data-csv-export: done
+  9-5-manual-payout-override-with-audit-log: done
+  9-6-field-agent-zone-assignment: done
+  epic-9-retrospective: optional
+
+  # ─── Epic 10: Accessibility, Responsive Layouts & UX Polish ───
+  epic-10: done  # Epic 10 complete!
+  10-1-in-app-accessibility-settings-screen: done
+  10-2-talkback-arabic-screen-reader-support: done
+  10-3-tablet-responsive-layouts-customer-and-merchant-apps: done
+  10-4-emptystatescreen-variants: done
+  10-5-auto-dark-mode-after-sunset: done
+  epic-10-retrospective: optional
+
+  # --- Epic 11: Customer Engagement, Retention & Phase-2 Growth Features ---
+  epic-11: done  # Epic 11 complete!
+  11-1-hamama-plus-customer-subscription: done
+  11-2-scheduled-and-recurring-orders: done
+  11-3-group-order-shared-cart: done
+  11-4-loyalty-points-hamama-bweintz: done
+  11-5-merchant-flash-deals: done
+  epic-11-retrospective: optional
+
+  # --- Epic 12: Phase-3 Expansion & Advanced Platform Capabilities ---
+  epic-12: done  # All 8 stories complete 2026-05-07
+  12-1-ai-smart-recommendations: done
+  12-2-recipe-to-cart-bundles: done
+  12-3-arabic-voice-ordering: done
+  12-4-b2b-corporate-catering-accounts: done
+  12-5-hamama-pay-wallet-ledger-and-top-up: done
+  12-6-hamama-pay-checkout-refunds-and-controls: done
+  12-7-dark-store-pilot-fulfillment: done
+  12-8-multi-city-expansion-controls: done
+  epic-12-retrospective: optional
+
+  # --- Epic 13: Phase-4 Platform Maturity, Driver Transparency & Merchant Intelligence ---
+  epic-13: done  # All 5 stories complete 2026-05-07
+  13-1-real-time-driver-gps-map: done
+  13-2-merchant-analytics-dashboard: done
+  13-3-meeza-card-and-saved-card-payments: done
+  13-4-notification-preferences-center: done
+  13-5-admin-bi-reports: done
+  epic-13-retrospective: optional
+
+  # --- Epic 14: Phase-5 Monetization, Engagement & Live Commerce ---
+  epic-14: done  # All 3 stories complete 2026-05-07
+  14-1-international-card-payments-visa-mastercard: done
+  14-2-driver-earnings-gamification-challenges-and-bonuses: done
+  14-3-live-kitchen-streaming: done
+  epic-14-retrospective: optional
+
+  # --- Epic 15: Security Hardening, NFR Compliance & Launch Readiness ---
+  # Added 2026-05-13: Gap analysis identified 8 unimplemented NFRs and go-to-market requirements
+  epic-15: in-progress
+  15-1-payment-retry-automatic-3-attempts: done                  # NFR-03.4
+  15-2-pii-aes256-encryption-at-rest: done                       # NFR-02.2 — AES-256-GCM encryption implemented 2026-05-21
+  15-3-national-id-signed-url-private-bucket: done                  # NFR-02.3 — presigned write + 15-min admin read URL implemented 2026-05-21
+  15-4-sms-otp-secondary-provider-failover: done                    # NFR-06.5 — Sentry alerts + OtpDeliveryLog + admin BI stats implemented 2026-05-21
+  15-5-performance-load-testing-nfr-benchmarks: done              # NFR-01, NFR-04.1 — k6 scenarios, GitHub Actions workflow, report generator implemented 2026-05-21
+  15-6-launch-readiness-checklist-zone-density: done              # PRD go-to-market prerequisites — readiness score, launch/suspend, FCM blast, email implemented 2026-05-21
+  15-7-failed-delivery-policy-content-and-display: done # FR-04.8
+  15-8-tajawal-semibold-font-weight-fix: done                    # deferred from Story 1-6
+  epic-15-retrospective: optional

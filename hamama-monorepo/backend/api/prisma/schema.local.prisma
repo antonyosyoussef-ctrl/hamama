@@ -1,0 +1,1303 @@
+// Prisma Schema — Hamama Platform
+// Story 1.2: PostgreSQL Database Schema with Multi-Tenancy
+// Generated: 2026-04-03
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────────────────────────
+
+enum OrderStatus {
+  pending
+  accepted
+  preparing
+  ready
+  picked_up
+  delivered
+  cancelled
+
+  @@map("order_status")
+}
+
+enum DriverCashoutStatus {
+  pending
+  processing
+  success
+  failed
+
+  @@map("driver_cashout_status")
+}
+
+// Story 6.6: Star Driver Tier
+enum DriverTierEnum {
+  standard
+  star
+  vip
+
+  @@map("driver_tier")
+}
+
+// Story 8.2: Merchant Subscription Tier
+enum MerchantTierEnum {
+  trial
+  basic
+  premium
+
+  @@map("merchant_tier")
+}
+
+// Story 8.2: Merchant Subscription Status
+enum MerchantSubscriptionStatusEnum {
+  active
+  expired
+  cancelled
+
+  @@map("merchant_subscription_status")
+}
+
+// Story 9.3: User Account Status
+enum AccountStatusEnum {
+  active
+  suspended
+  pending
+
+  @@map("account_status")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// CITIES — Story 12.8: Multi-City Expansion Controls
+// First-class scope above neighborhoods. launchStatus controls rollout.
+// ─────────────────────────────────────────────────────────────────
+
+model City {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nameAr       String   @map("name_ar") @db.VarChar(100)
+  nameEn       String   @map("name_en") @db.VarChar(100)
+  // 'unlaunched' | 'soft_launch' | 'live'
+  launchStatus String   @default("unlaunched") @map("launch_status") @db.VarChar(20)
+  launchedAt   DateTime? @map("launched_at") @db.Timestamptz()
+  governorate  String   @db.VarChar(100)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  neighborhoods  Neighborhood[]
+  waitlistSignups WaitlistSignup[]
+  auditLogs      CityAuditLog[]
+
+  @@map("cities")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// CITY AUDIT LOG — Story 12.8: Immutable log for launchStatus changes
+// ─────────────────────────────────────────────────────────────────
+
+model CityAuditLog {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cityId       String   @map("city_id") @db.Uuid
+  action       String   @db.VarChar(100)    // e.g. 'city_created', 'launch_status_changed'
+  previousStatus String? @map("previous_status") @db.VarChar(20)
+  newStatus    String?  @map("new_status") @db.VarChar(20)
+  performedBy  String   @map("performed_by") @db.Uuid  // admin User.id
+  notes        String?  @db.Text
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  city City @relation(fields: [cityId], references: [id])
+
+  @@index([cityId], name: "idx_city_audit_logs_city_id")
+  @@map("city_audit_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// WAITLIST SIGNUPS — Story 12.8: Pre-launch city waitlist
+// ─────────────────────────────────────────────────────────────────
+
+model WaitlistSignup {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cityId    String   @map("city_id") @db.Uuid
+  phone     String?  @db.VarChar(15)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  city City @relation(fields: [cityId], references: [id])
+
+  @@index([cityId], name: "idx_waitlist_signups_city_id")
+  @@map("waitlist_signups")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// NEIGHBORHOODS — Multi-tenancy unit
+// ─────────────────────────────────────────────────────────────────
+
+model Neighborhood {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String   @db.VarChar(100)
+  displayNameAr  String   @map("display_name_ar") @db.VarChar(100)
+  centerLat      Decimal  @map("center_lat") @db.Decimal(9, 6)
+  centerLng      Decimal  @map("center_lng") @db.Decimal(9, 6)
+  radiusKm       Decimal  @default(2.0) @map("radius_km") @db.Decimal(5, 2)
+  neighborhoodId String   @map("neighborhood_id") @db.Uuid  // self-ref for multi-tenancy
+  isActive       Boolean  @default(true) @map("is_active")
+  launchStatus   String   @default("pending") @map("launch_status") @db.VarChar(50)
+  // Story 12.8: FK to City (backfilled via migration, then NOT NULL)
+  cityId         String   @map("city_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  city             City     @relation(fields: [cityId], references: [id])
+  users            User[]
+  merchants        Merchant[]
+  drivers          Driver[]
+  orders           Order[]
+  customerAddresses CustomerAddress[]
+  fieldAgentAssignments FieldAgentNeighborhood[] // Story 9.6
+  darkStoreCoverage DarkStoreNeighborhood[]     // Story 12.7
+  liveStreamSessions LiveStreamSession[]        // Story 14-3
+
+  @@index([isActive], name: "idx_neighborhoods_is_active")
+  @@index([cityId], name: "idx_neighborhoods_city_id")
+  @@map("neighborhoods")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// USERS — All user types (customer / merchant / driver / admin)
+// ─────────────────────────────────────────────────────────────────
+
+model User {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  phone          String   @unique @db.VarChar(15)
+  role           String   @db.VarChar(20)
+  neighborhoodId String   @map("neighborhood_id") @db.Uuid
+  fcmToken       String?  @map("fcm_token") @db.VarChar(255)
+  consentVersion String?  @map("consent_version") @db.VarChar(10)   // Story 2.6 AC1
+  consentGivenAt DateTime? @map("consent_given_at") @db.Timestamptz() // Story 2.6 AC1
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz()       // Story 2.6 AC3
+  isSenior       Boolean  @default(false) @map("is_senior")           // Story 6.6 AC4 — senior customer routing
+  trustedContactPhone String? @map("trusted_contact_phone") @db.VarChar(15) // Story 7.5 AC2 — PII; hashed or encrypted at rest
+  hasSeenFirstOrderDelight Boolean @default(false) @map("has_seen_first_order_delight") // Story 7.4 AC2
+  accountStatus  AccountStatusEnum @default(active) @map("account_status")              // Story 9.3
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id])
+  merchant     Merchant?
+  merchantOnboardings Merchant[] @relation("MerchantFieldAgent") // Story 9.2 — merchants this agent onboarded
+  driver       Driver?
+  orders       Order[]
+  auditLogs    AuditLog[]
+  dataDeletionRequests DataDeletionRequest[] // Story 2.6 AC2
+  customerAddresses    CustomerAddress[]     // Story 3.1 AC2/AC4
+  referralCode         ReferralCode?          @relation("ReferralCodeOwner")   // Story 7.3
+  referralAttribution  ReferralAttribution?   @relation("ReferredUser")         // Story 7.3
+  referralRewards      ReferralReward[]        @relation("ReferralRewardEarner") // Story 7.3
+  customerCoupon       CustomerCoupon?                                          // Story 7.4
+  payoutAdjustments    ManualPayoutAdjustment[]                                 // Story 9.5
+  allowedNeighborhoods FieldAgentNeighborhood[] @relation("FieldAgentZones")    // Story 9.6
+  customerSubscription CustomerSubscription?                                   // Story 11.1
+  scheduledOrders      ScheduledOrder[]                                         // Story 11.2
+  createdGroupCarts    GroupCart[]          @relation("GroupCartCreator")       // Story 11.3
+  groupCartParticipations GroupCartParticipant[]                                // Story 11.3
+  groupCartItems       GroupCartItem[]                                          // Story 11.3
+  loyaltyAccount       LoyaltyAccount?                                          // Story 11.4
+  corporateMemberships CorporateMember[]                                         // Story 12.4
+  wallet               Wallet?                                                   // Story 12.5
+  savedCards           SavedCard[]                                               // Story 13-3
+  notificationPreference NotificationPreference?                                 // Story 13-4
+
+  @@map("users")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// MERCHANTS
+// ─────────────────────────────────────────────────────────────────
+
+model Merchant {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @unique @map("user_id") @db.Uuid
+  name           String   @db.VarChar(255)
+  // gps_location is a PostGIS geometry — managed via raw SQL in migration
+  // Prisma uses Unsupported for geometry types
+  gpsLocation    String?  @map("gps_location") @db.Text
+  isActive       Boolean  @default(false) @map("is_active")
+  neighborhoodId String   @map("neighborhood_id") @db.Uuid
+  // Story 8.2: Subscription fields
+  subscriptionTier      MerchantTierEnum              @default(trial) @map("subscription_tier")
+  subscriptionStatus    MerchantSubscriptionStatusEnum @default(active) @map("subscription_status")
+  trialStartedAt        DateTime  @default(now()) @map("trial_started_at") @db.Timestamptz()
+  subscriptionExpiresAt DateTime? @map("subscription_expires_at") @db.Timestamptz()
+  // Story 9.2: field agent who onboarded this merchant
+  fieldAgentId   String?  @map("field_agent_id") @db.Uuid
+  // Story 9.5: wallet balance adjusted by admin manual overrides
+  walletBalanceEGP Decimal @default(0.00) @map("wallet_balance_egp") @db.Decimal(10, 2)
+  // Story 12.7: true for synthetic Merchant rows backing dark stores
+  isHamamaOperated Boolean @default(false) @map("is_hamama_operated")
+  // Story 15-1: Per-merchant delivery fee configuration
+  deliveryFeeType  String  @default("flat") @map("delivery_fee_type") @db.VarChar(10)   // 'flat' | 'percent'
+  deliveryFeeValue Decimal @default(15.00) @map("delivery_fee_value") @db.Decimal(10, 2)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  user         User        @relation(fields: [userId], references: [id])
+  neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id])
+  fieldAgent   User?       @relation("MerchantFieldAgent", fields: [fieldAgentId], references: [id])
+  products      Product[]
+  orderItems    OrderItem[]
+  pickupStops   OrderPickupStop[]
+  subscriptionAuditLogs MerchantSubscriptionAuditLog[] // Story 8.2
+  flashDeals    FlashDeal[]                            // Story 11.5
+  darkStore     DarkStore?                             // Story 12.7
+  liveStreamSessions LiveStreamSession[]               // Story 14-3
+  deliverySettlements MerchantDeliverySettlement[]      // Story 15-2
+
+  @@index([neighborhoodId], name: "idx_merchants_neighborhood_id")
+  @@map("merchants")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// MERCHANT SUBSCRIPTION AUDIT LOG — Story 8.2: Subscription Tier Changes
+// ─────────────────────────────────────────────────────────────────
+
+model MerchantSubscriptionAuditLog {
+  id           String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  merchantId   String                   @map("merchant_id") @db.Uuid
+  previousTier MerchantTierEnum         @map("previous_tier")
+  newTier      MerchantTierEnum         @map("new_tier")
+  changedBy    String?                  @map("changed_by") @db.Uuid  // null = system (Paymob webhook)
+  reason       String                   @db.VarChar(100)             // 'admin_manual' | 'paymob_payment' | 'trial_expired'
+  changedAt    DateTime                 @default(now()) @map("changed_at") @db.Timestamptz()
+
+  // Relations
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+
+  @@index([merchantId], name: "idx_merchant_sub_audit_merchant_id")
+  @@map("merchant_subscription_audit_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// DRIVERS
+// ─────────────────────────────────────────────────────────────────
+
+model Driver {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String        @unique @map("user_id") @db.Uuid
+  nationalIdUrl    String?       @map("national_id_url")
+  selfieUrl        String?       @map("selfie_url")
+  isVerified       Boolean       @default(false) @map("is_verified")
+  neighborhoodId   String        @map("neighborhood_id") @db.Uuid
+  vodafoneCashPhone String?      @map("vodafone_cash_phone") @db.VarChar(15)  // Story 6.4
+  walletBalanceEGP  Decimal      @default(0.00) @map("wallet_balance_egp") @db.Decimal(10, 2) // Story 6.4
+  tier             DriverTierEnum @default(standard) @map("tier")  // Story 6.6
+  firstName        String?       @map("first_name") @db.VarChar(100)           // Story 7.1
+  vehicleDescription String?     @map("vehicle_description") @db.VarChar(255)  // Story 7.1
+  profilePhotoUrl  String?       @map("profile_photo_url") @db.Text            // Story 7.1 — public photo, distinct from private selfieUrl
+  avgRating        Decimal?      @map("avg_rating") @db.Decimal(3, 2)          // Story 7.1 — running avg 1–5
+  ratedDeliveryCount Int         @default(0) @map("rated_delivery_count")       // Story 7.2 — count of rated deliveries
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  user         User         @relation(fields: [userId], references: [id])
+  neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id])
+  orders       Order[]
+  cashouts     DriverCashout[]  // Story 6.4
+  tierAuditLogs DriverTierAuditLog[] // Story 6.6
+  orderRatings  OrderRating[]   // Story 7.2
+  challengeProgress DriverChallengeProgress[] // Story 14-2
+
+  @@map("drivers")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// DRIVER TIER AUDIT LOG — Story 6.6: Immutable tier change history
+// ─────────────────────────────────────────────────────────────────
+
+model DriverTierAuditLog {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  driverId     String        @map("driver_id") @db.Uuid
+  previousTier DriverTierEnum @map("previous_tier")
+  newTier      DriverTierEnum @map("new_tier")
+  reason       String        @db.VarChar(100)   // e.g. 'promoted_to_star', 'demoted_to_standard'
+  changedAt    DateTime      @default(now()) @map("changed_at") @db.Timestamptz()
+
+  // Relations
+  driver Driver @relation(fields: [driverId], references: [id])
+
+  @@index([driverId], name: "idx_driver_tier_audit_log_driver_id")
+  @@map("driver_tier_audit_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// PRODUCTS — Merchant catalog
+// ─────────────────────────────────────────────────────────────────
+
+model Product {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  merchantId     String   @map("merchant_id") @db.Uuid
+  name           String   @db.VarChar(255)
+  category       String   @db.VarChar(100)
+  price          Decimal  @db.Decimal(10, 2)
+  isAvailable    Boolean  @default(true) @map("is_available")
+  neighborhoodId String   @map("neighborhood_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  merchant        Merchant       @relation(fields: [merchantId], references: [id])
+  orderItems      OrderItem[]
+  groupCartItems  GroupCartItem[]  // Story 11.3
+  flashDeals      FlashDeal[]      // Story 11.5
+  darkStoreInventory DarkStoreInventory[] // Story 12.7
+
+  @@index([neighborhoodId], name: "idx_products_neighborhood_id")
+  @@index([category], name: "idx_products_category")
+  @@index([isAvailable], name: "idx_products_is_available")
+  @@map("products")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ORDERS — Core order lifecycle
+// ─────────────────────────────────────────────────────────────────
+
+model Order {
+  id                String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status            OrderStatus @default(pending)
+  customerId        String      @map("customer_id") @db.Uuid
+  driverId          String?     @map("driver_id") @db.Uuid
+  neighborhoodId    String      @map("neighborhood_id") @db.Uuid
+  paymentMethod     String      @map("payment_method") @db.VarChar(20)
+  totalAmount       Decimal     @map("total_amount") @db.Decimal(10, 2)
+  deliveryFee       Decimal     @default(15.00) @map("delivery_fee") @db.Decimal(10, 2)
+  deliveryAddressId String?     @map("delivery_address_id") @db.Uuid
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // COD fields — Story 4.2
+  paymentStatus          String?   @map("payment_status") @db.VarChar(30)
+  cashCollectedAmount    Decimal?  @map("cash_collected_amount") @db.Decimal(10, 2)
+  cashCollectedAt        DateTime? @map("cash_collected_at") @db.Timestamptz()
+  cashCollectedByDriverId String?  @map("cash_collected_by_driver_id") @db.Uuid
+
+  // Delivery photo — Story 6.3
+  deliveryPhotoUrl       String?   @map("delivery_photo_url") @db.Text
+
+  // Referral discount — Story 7.3
+  referralDiscountEGP    Decimal?  @map("referral_discount_egp") @db.Decimal(10, 2)
+
+  // Hamama Plus subscription discount — Story 11.1
+  subscriptionDiscountEGP Decimal? @map("subscription_discount_egp") @db.Decimal(10, 2)
+
+  // Loyalty points discount — Story 11.4
+  loyaltyDiscountEGP     Decimal? @map("loyalty_discount_egp") @db.Decimal(10, 2)
+
+  // First-order delight flag — Story 7.4
+  isFirstDelivered       Boolean   @default(false) @map("is_first_delivered")
+
+  // Digital payment fields — Story 4.3
+  paymobTransactionId    String?   @map("paymob_transaction_id") @db.VarChar(100)
+  paymobOrderId          String?   @map("paymob_order_id") @db.VarChar(100)
+  paymentIntentToken     String?   @map("payment_intent_token") @db.VarChar(255)
+
+  // International card payment fields — Story 14-1 (stored from Paymob webhook; never full PAN)
+  maskedCard             String?   @map("masked_card") @db.VarChar(20)
+  cardBrand              String?   @map("card_brand") @db.VarChar(20)
+
+  // Corporate catering fields — Story 12.4 (all nullable to preserve MVP order paths)
+  corporateAccountId  String?   @map("corporate_account_id") @db.Uuid
+  deliveryWindow      String?   @map("delivery_window") @db.VarChar(50)
+  participantCount    Int?      @map("participant_count")
+
+  // Hamama Pay reservation ref — Story 12.6 (nullable; set only for hamama_pay orders)
+  walletReservationRef String? @map("wallet_reservation_ref") @db.VarChar(100)
+
+  // Relations
+  customer           User                 @relation(fields: [customerId], references: [id])
+  driver             Driver?              @relation(fields: [driverId], references: [id])
+  neighborhood       Neighborhood         @relation(fields: [neighborhoodId], references: [id])
+  deliveryAddress    CustomerAddress?     @relation(fields: [deliveryAddressId], references: [id])
+  items              OrderItem[]
+  statusHistory      OrderStatusHistory[]
+  pickupStops        OrderPickupStop[]
+  rating             OrderRating?         // Story 7.2
+  corporateAccount   CorporateAccount?    @relation(fields: [corporateAccountId], references: [id])
+  deliverySettlements MerchantDeliverySettlement[]      // Story 15-2
+
+  @@index([neighborhoodId], name: "idx_orders_neighborhood_id")
+  @@index([status], name: "idx_orders_status")
+  @@index([corporateAccountId], name: "idx_orders_corporate_account_id")
+  @@map("orders")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ORDER ITEMS — Items in an order (multi-merchant cart)
+// ─────────────────────────────────────────────────────────────────
+
+model OrderItem {
+  id             String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId        String  @map("order_id") @db.Uuid
+  productId      String  @map("product_id") @db.Uuid
+  merchantId     String  @map("merchant_id") @db.Uuid
+  quantity       Int
+  unitPrice      Decimal @map("unit_price") @db.Decimal(10, 2)
+  productName    String  @map("product_name") @db.VarChar(255)
+  neighborhoodId String  @map("neighborhood_id") @db.Uuid
+
+  // Relations
+  order    Order    @relation(fields: [orderId], references: [id])
+  product  Product  @relation(fields: [productId], references: [id])
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+
+  @@index([orderId], name: "idx_order_items_order_id")
+  @@index([neighborhoodId], name: "idx_order_items_neighborhood_id")
+  @@map("order_items")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ORDER STATUS HISTORY — Full audit trail of state transitions
+// ─────────────────────────────────────────────────────────────────
+
+model OrderStatusHistory {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId     String       @map("order_id") @db.Uuid
+  fromStatus  OrderStatus? @map("from_status")
+  toStatus    OrderStatus  @map("to_status")
+  changedBy   String       @map("changed_by") @db.Uuid
+  changedAt   DateTime     @default(now()) @map("changed_at") @db.Timestamptz()
+
+  // Relations
+  order Order @relation(fields: [orderId], references: [id])
+
+  // NOTE: CHECK constraint for valid transitions is added via raw SQL in migration
+  @@index([orderId], name: "idx_order_status_history_order_id")
+  @@map("order_status_history")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ORDER PICKUP STOPS — Per-merchant pickup tracking
+// Story 6.2: Per-Merchant Pickup Confirmation
+// Created during driver assignment; pickedUpAt filled on each confirmation.
+// ─────────────────────────────────────────────────────────────────
+
+model OrderPickupStop {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId        String    @map("order_id") @db.Uuid
+  merchantId     String    @map("merchant_id") @db.Uuid
+  stopOrder      Int       @map("stop_order")
+  pickedUpAt     DateTime? @map("picked_up_at") @db.Timestamptz()
+  neighborhoodId String    @map("neighborhood_id") @db.Uuid
+
+  // Relations
+  order    Order    @relation(fields: [orderId], references: [id])
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+
+  @@unique([orderId, merchantId], name: "uq_order_pickup_stop")
+  @@index([orderId], name: "idx_order_pickup_stops_order_id")
+  @@map("order_pickup_stops")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// AUDIT LOG — Immutable append-only log for admin actions
+// Story 2.4: Admin approval/rejection of merchant accounts
+// ─────────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  action      String   @db.VarChar(100)        // e.g. "merchant_approved", "merchant_rejected"
+  entityType  String   @map("entity_type") @db.VarChar(100) // e.g. "merchant"
+  entityId    String   @map("entity_id") @db.Uuid           // e.g. merchant.id
+  performedBy String   @map("performed_by") @db.Uuid        // admin User.id
+  notes       String?  @db.Text                             // optional internal note or rejection reason
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  admin User @relation(fields: [performedBy], references: [id])
+
+  @@index([entityType, entityId], name: "idx_audit_log_entity")
+  @@index([performedBy], name: "idx_audit_log_performed_by")
+  @@map("audit_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// DATA DELETION REQUESTS — Story 2.6: PDPL Law 151/2020 compliance
+// ─────────────────────────────────────────────────────────────────
+
+model DataDeletionRequest {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  requestedAt DateTime  @default(now()) @map("requested_at") @db.Timestamptz()
+  processedAt DateTime? @map("processed_at") @db.Timestamptz()
+  status      String    @default("pending") @db.VarChar(20) // pending | completed | failed
+
+  // Relations
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId], name: "idx_data_deletion_requests_user_id")
+  @@index([status], name: "idx_data_deletion_requests_status")
+  @@map("data_deletion_requests")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// CUSTOMER ADDRESSES — Story 3.1: GPS Location & Neighborhood Assignment
+// ─────────────────────────────────────────────────────────────────
+
+model CustomerAddress {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId     String   @map("customer_id") @db.Uuid
+  neighborhoodId String   @map("neighborhood_id") @db.Uuid
+  lat            Decimal  @db.Decimal(9, 6)
+  lng            Decimal  @db.Decimal(9, 6)
+  label          String?  @db.VarChar(50)   // "المنزل" / "العمل" — nullable
+  isDefault      Boolean  @default(false) @map("is_default")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  customer     User         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id])
+  orders       Order[]
+
+  @@index([customerId], name: "idx_customer_addresses_customer_id")
+  @@map("customer_addresses")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// DRIVER CASHOUT — Story 6.4: Instant Cashout to Vodafone Cash
+// One record per cashout request; idempotency key prevents double-spend.
+// ─────────────────────────────────────────────────────────────────
+
+model DriverCashout {
+  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  driverId         String              @map("driver_id") @db.Uuid
+  amountEGP        Decimal             @map("amount_egp") @db.Decimal(10, 2)
+  status           DriverCashoutStatus @default(pending)
+  idempotencyKey   String              @unique @map("idempotency_key") @db.VarChar(100)
+  paymobReferenceId String?            @map("paymob_reference_id") @db.VarChar(100)
+  failureReason    String?             @map("failure_reason") @db.Text
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  driver Driver @relation(fields: [driverId], references: [id])
+
+  @@index([driverId], name: "idx_driver_cashouts_driver_id")
+  @@index([status], name: "idx_driver_cashouts_status")
+  @@map("driver_cashouts")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ORDER RATINGS — Story 7.2: One-Tap Emoji Rating Flow
+// Immutable once written; one rating per order enforced by @unique.
+// ─────────────────────────────────────────────────────────────────
+
+model OrderRating {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId    String   @unique @map("order_id") @db.Uuid   // one rating per order
+  customerId String   @map("customer_id") @db.Uuid
+  driverId   String   @map("driver_id") @db.Uuid
+  value      Int      // 1–5 (maps to emoji 😡😞😐😊😍)
+  review     String?  @db.Text   // optional free-text review
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  order    Order  @relation(fields: [orderId], references: [id])
+  driver   Driver @relation(fields: [driverId], references: [id])
+
+  @@index([driverId], name: "idx_order_ratings_driver_id")
+  @@index([customerId], name: "idx_order_ratings_customer_id")
+  @@map("order_ratings")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// REFERRAL CODES — Story 7.3: One referral code per customer; auto-generated.
+// ─────────────────────────────────────────────────────────────────
+
+model ReferralCode {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  referrerId String   @unique @map("referrer_id") @db.Uuid
+  code       String   @unique @db.VarChar(10)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  referrer     User                  @relation("ReferralCodeOwner", fields: [referrerId], references: [id])
+  attributions ReferralAttribution[]
+
+  @@map("referral_codes")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// CUSTOMER SUBSCRIPTION — Story 11.1: Hamama Plus
+// One active subscription record per customer.
+// ─────────────────────────────────────────────────────────────────
+
+model CustomerSubscription {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String   @unique @map("user_id") @db.Uuid
+  status     String   @db.VarChar(20)  // active | expired | cancelled
+  startedAt  DateTime @default(now()) @map("started_at") @db.Timestamptz()
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz()
+  autoRenew  Boolean  @default(true) @map("auto_renew")
+  paymobTxId String?  @map("paymob_tx_id") @db.VarChar(100)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId], name: "idx_customer_subscriptions_user_id")
+  @@index([status], name: "idx_customer_subscriptions_status")
+  @@map("customer_subscriptions")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// REFERRAL ATTRIBUTIONS — Story 7.3
+// Links a new user to the referrer who invited them.
+// @unique on referredUserId — one referral per new customer.
+// ─────────────────────────────────────────────────────────────────
+
+model ReferralAttribution {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  referralCodeId   String    @map("referral_code_id") @db.Uuid
+  referredUserId   String    @unique @map("referred_user_id") @db.Uuid   // one referral per new customer
+  discountOrderId  String?   @unique @map("discount_order_id") @db.Uuid  // order where 15 EGP discount was applied
+  status           String    @default("attributed") @db.VarChar(30)       // attributed | discount_applied | reward_credited
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  referralCode  ReferralCode    @relation(fields: [referralCodeId], references: [id])
+  referredUser  User            @relation("ReferredUser", fields: [referredUserId], references: [id])
+  reward        ReferralReward?
+
+  @@index([referralCodeId], name: "idx_referral_attributions_code_id")
+  @@map("referral_attributions")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// REFERRAL REWARDS — Story 7.3
+// Credited to the referrer after the referred user's first order is delivered.
+// @unique on attributionId — one reward per attribution.
+// ─────────────────────────────────────────────────────────────────
+
+model ReferralReward {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  referrerId    String   @map("referrer_id") @db.Uuid
+  attributionId String   @unique @map("attribution_id") @db.Uuid
+  amountEGP     Decimal  @default(15.00) @map("amount_egp") @db.Decimal(10, 2)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  referrer    User                @relation("ReferralRewardEarner", fields: [referrerId], references: [id])
+  attribution ReferralAttribution @relation(fields: [attributionId], references: [id])
+
+  @@index([referrerId], name: "idx_referral_rewards_referrer_id")
+  @@map("referral_rewards")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// CUSTOMER COUPONS — Story 7.4: Second-order delight coupon
+// One record per customer — unique constraint prevents duplicate issuance.
+// ─────────────────────────────────────────────────────────────────
+
+model CustomerCoupon {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId  String    @unique @map("customer_id") @db.Uuid  // one coupon per customer lifetime
+  type        String    @default("second_order_delight") @db.VarChar(50)
+  discountEGP Decimal   @default(20.00) @map("discount_egp") @db.Decimal(10, 2)
+  isUsed      Boolean   @default(false) @map("is_used")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  expiresAt   DateTime? @map("expires_at") @db.Timestamptz()
+
+  // Relations
+  customer User @relation(fields: [customerId], references: [id])
+
+  @@map("customer_coupons")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// MANUAL PAYOUT ADJUSTMENTS — Story 9.5: Manual Payout Override with Audit Log
+// Immutable; never overwrite automated transactions — append-only.
+// ─────────────────────────────────────────────────────────────────
+
+model ManualPayoutAdjustment {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  targetType     String   @map("target_type") @db.VarChar(20)  // 'driver' | 'merchant'
+  targetId       String   @map("target_id") @db.Uuid
+  adminId        String   @map("admin_id") @db.Uuid
+  amountEGP      Decimal  @map("amount_egp") @db.Decimal(10, 2)
+  reason         String   @db.VarChar(50)  // ManualAdjustmentReason values
+  notes          String   @db.Text
+  newBalanceEGP  Decimal  @map("new_balance_egp") @db.Decimal(10, 2)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  admin User @relation(fields: [adminId], references: [id])
+
+  @@index([targetType, targetId], name: "idx_manual_payout_adj_target")
+  @@index([adminId], name: "idx_manual_payout_adj_admin")
+  @@map("manual_payout_adjustments")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// FIELD AGENT NEIGHBORHOODS — Story 9.6: Field Agent Zone Assignment
+// Join table: which neighborhoods a field agent is allowed to operate in.
+// ─────────────────────────────────────────────────────────────────
+
+model FieldAgentNeighborhood {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  agentId        String   @map("agent_id") @db.Uuid
+  neighborhoodId String   @map("neighborhood_id") @db.Uuid
+  assignedAt     DateTime @default(now()) @map("assigned_at") @db.Timestamptz()
+
+  // Relations
+  agent        User         @relation("FieldAgentZones", fields: [agentId], references: [id])
+  neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id])
+
+  @@unique([agentId, neighborhoodId], name: "field_agent_neighborhoods_agent_neighborhood_uq")
+  @@index([agentId], name: "idx_fa_neighborhoods_agent_id")
+  @@index([neighborhoodId], name: "idx_fa_neighborhoods_neighborhood_id")
+  @@map("field_agent_neighborhoods")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// SCHEDULED ORDERS — Story 11.2: Scheduled & Recurring Orders
+// cartSnapshot stores the items at scheduling time so the order
+// can be created even if products change later.
+// Trigger window: scheduledFor - 30 min (cron every 5 min).
+// ─────────────────────────────────────────────────────────────────
+
+model ScheduledOrder {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  cartSnapshot      Json      @map("cart_snapshot")       // serialised items at scheduling time
+  deliveryAddress   Json      @map("delivery_address")    // address snapshot (id + neighborhoodId)
+  paymentMethod     String    @map("payment_method") @db.VarChar(30)
+  scheduledFor      DateTime  @map("scheduled_for") @db.Timestamptz()
+  isRecurring       Boolean   @default(false) @map("is_recurring")
+  recurringDayOfWeek Int?     @map("recurring_day_of_week")  // 0=Sun … 6=Sat
+  status            String    @default("pending") @db.VarChar(20)   // pending | triggered | cancelled
+  triggeredOrderId  String?   @map("triggered_order_id") @db.Uuid   // FK to Order once triggered
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId], name: "idx_scheduled_orders_user_id")
+  @@index([status, scheduledFor], name: "idx_scheduled_orders_status_scheduled_for")
+  @@map("scheduled_orders")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// GROUP CART — Story 11.3: Group Order — Shared Cart with Friends
+// Max 4 participants. Creator pays full amount at checkout.
+// Expires after 30 minutes of inactivity.
+// ─────────────────────────────────────────────────────────────────
+
+model GroupCart {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  token       String    @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  creatorId   String    @map("creator_id") @db.Uuid
+  status      String    @default("open") @db.VarChar(20)   // open | checked_out | expired
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz()
+  orderId     String?   @map("order_id") @db.Uuid          // set after checkout
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  creator      User                  @relation("GroupCartCreator", fields: [creatorId], references: [id])
+  participants GroupCartParticipant[]
+  items        GroupCartItem[]
+
+  @@index([token], name: "idx_group_carts_token")
+  @@index([status, expiresAt], name: "idx_group_carts_status_expires_at")
+  @@map("group_carts")
+}
+
+model GroupCartParticipant {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupCartId String    @map("group_cart_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  joinedAt    DateTime  @default(now()) @map("joined_at") @db.Timestamptz()
+
+  // Relations
+  groupCart GroupCart @relation(fields: [groupCartId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@unique([groupCartId, userId], name: "uq_group_cart_participant")
+  @@index([groupCartId], name: "idx_group_cart_participants_cart_id")
+  @@map("group_cart_participants")
+}
+
+model GroupCartItem {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupCartId String    @map("group_cart_id") @db.Uuid
+  addedById   String    @map("added_by_id") @db.Uuid
+  productId   String    @map("product_id") @db.Uuid
+  quantity    Int       @default(1)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  groupCart GroupCart @relation(fields: [groupCartId], references: [id])
+  addedBy   User      @relation(fields: [addedById], references: [id])
+  product   Product   @relation(fields: [productId], references: [id])
+
+  @@index([groupCartId], name: "idx_group_cart_items_cart_id")
+  @@map("group_cart_items")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// LOYALTY ACCOUNT — Story 11.4: حمامة بوينتس
+// One account per customer; created lazily on first order.
+// Balance = total earned - total redeemed. Expiry is per-account.
+// ─────────────────────────────────────────────────────────────────
+
+model LoyaltyAccount {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @unique @map("user_id") @db.Uuid
+  balance     Int       @default(0)           // points (1 point = 1 EGP)
+  lastOrderAt DateTime? @map("last_order_at") @db.Timestamptz()  // for expiry logic
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  user         User                 @relation(fields: [userId], references: [id])
+  transactions LoyaltyTransaction[]
+
+  @@index([userId], name: "idx_loyalty_accounts_user_id")
+  @@map("loyalty_accounts")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// LOYALTY TRANSACTIONS — Story 11.4: Immutable audit trail
+// type: 'earned' | 'redeemed' | 'expired'
+// amount: positive = earned; negative = redeemed (signed for clarity)
+// ─────────────────────────────────────────────────────────────────
+
+model LoyaltyTransaction {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  loyaltyAccountId String         @map("loyalty_account_id") @db.Uuid
+  type             String         @db.VarChar(20)  // earned | redeemed | expired
+  amount           Int            // positive = earned/expired-zeroed; negative = redeemed
+  orderId          String?        @map("order_id") @db.Uuid
+  note             String?        @db.VarChar(255)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  loyaltyAccount LoyaltyAccount @relation(fields: [loyaltyAccountId], references: [id])
+
+  @@index([loyaltyAccountId], name: "idx_loyalty_tx_account_id")
+  @@index([orderId], name: "idx_loyalty_tx_order_id")
+  @@map("loyalty_transactions")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// FLASH DEALS — Story 11.5: Merchant Flash Deals (عروض فلاش)
+// status: 'active' | 'expired' | 'cancelled'
+// dealPrice is calculated and stored at creation time.
+// Max 3 active deals per merchant (enforced in service).
+// ─────────────────────────────────────────────────────────────────
+
+model FlashDeal {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  merchantId      String   @map("merchant_id") @db.Uuid
+  productId       String   @map("product_id") @db.Uuid
+  discountPercent Int      @map("discount_percent")                 // 10–70
+  originalPrice   Decimal  @map("original_price") @db.Decimal(10, 2)
+  dealPrice       Decimal  @map("deal_price") @db.Decimal(10, 2)
+  note            String?  @db.VarChar(60)
+  status          String   @default("active") @db.VarChar(20)     // active | expired | cancelled
+  startsAt        DateTime @default(now()) @map("starts_at") @db.Timestamptz()
+  expiresAt       DateTime @map("expires_at") @db.Timestamptz()
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+  product  Product  @relation(fields: [productId], references: [id])
+
+  @@index([merchantId, status], name: "idx_flash_deals_merchant_status")
+  @@index([productId, status], name: "idx_flash_deals_product_status")
+  @@index([expiresAt, status], name: "idx_flash_deals_expiry_status")
+  @@map("flash_deals")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// RECIPES — Story 12.2: Recipe-to-Cart Bundles
+// neighborhoodId = null means global (applies to all neighborhoods)
+// ─────────────────────────────────────────────────────────────────
+
+model Recipe {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  titleAr         String   @map("title_ar") @db.VarChar(255)
+  servings        Int      @default(2)
+  prepTimeMinutes Int      @map("prep_time_minutes")
+  heroImageUrl    String?  @map("hero_image_url") @db.Text
+  isActive        Boolean  @default(true) @map("is_active")
+  neighborhoodId  String?  @map("neighborhood_id") @db.Uuid  // null = global
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  ingredients RecipeIngredient[]
+
+  @@index([isActive], name: "idx_recipes_is_active")
+  @@map("recipes")
+}
+
+model RecipeIngredient {
+  id                 String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipeId           String  @map("recipe_id") @db.Uuid
+  nameAr             String  @map("name_ar") @db.VarChar(255)
+  quantityLabelAr    String  @map("quantity_label_ar") @db.VarChar(100) // e.g., "كيلو", "علبة"
+  suggestedProductId String? @map("suggested_product_id") @db.Uuid       // nullable soft hint
+  isOptional         Boolean @default(false) @map("is_optional")
+
+  // Relations
+  recipe Recipe @relation(fields: [recipeId], references: [id])
+
+  @@index([recipeId], name: "idx_recipe_ingredients_recipe_id")
+  @@map("recipe_ingredients")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// CORPORATE ACCOUNTS — Story 12.4: B2B Corporate Catering
+// Separate from personal customer profiles.
+// limitsJson stores CorporateLimits (perOrderBudgetEgp, maxLineQuantity, blockedWindows[]).
+// taxRef / billingRef are PII — treated as sensitive at-rest (existing column-level practice).
+// ─────────────────────────────────────────────────────────────────
+
+model CorporateAccount {
+  id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyName            String   @map("company_name") @db.VarChar(255)
+  taxRef                 String?  @map("tax_ref") @db.VarChar(100)      // PII — tax/billing reference
+  billingRef             String?  @map("billing_ref") @db.VarChar(100)  // PII — billing reference
+  officeAddress          String   @map("office_address") @db.Text
+  contactPhone           String   @map("contact_phone") @db.VarChar(15)
+  defaultNeighborhoodId  String   @map("default_neighborhood_id") @db.Uuid
+  limitsJson             Json     @map("limits_json")                    // CorporateLimits object
+  isActive               Boolean  @default(true) @map("is_active")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  members CorporateMember[]
+  orders  Order[]
+
+  @@index([isActive], name: "idx_corporate_accounts_is_active")
+  @@map("corporate_accounts")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// CORPORATE MEMBERS — Story 12.4: Links customers to corporate accounts
+// role: 'admin' | 'manager'
+// acceptedAt null = pending invitation.
+// Index on customerId for fast role lookup at request time.
+// ─────────────────────────────────────────────────────────────────
+
+model CorporateMember {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  corporateAccountId String    @map("corporate_account_id") @db.Uuid
+  customerId         String    @map("customer_id") @db.Uuid
+  role               String    @db.VarChar(20)  // 'admin' | 'manager'
+  invitedAt          DateTime  @default(now()) @map("invited_at") @db.Timestamptz()
+  acceptedAt         DateTime? @map("accepted_at") @db.Timestamptz()
+
+  // Relations
+  corporateAccount CorporateAccount @relation(fields: [corporateAccountId], references: [id])
+  customer         User             @relation(fields: [customerId], references: [id])
+
+  @@unique([corporateAccountId, customerId], name: "uq_corporate_member")
+  @@index([customerId], name: "idx_corporate_members_customer_id")
+  @@index([corporateAccountId], name: "idx_corporate_members_account_id")
+  @@map("corporate_members")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HAMAMA PAY WALLET — Story 12.5: Wallet Ledger & Top-Up
+//
+// Wallet       — one per customer; holds available + pending EGP balance.
+// WalletTransaction — immutable ledger row; tracks every balance movement.
+// PaymobWebhookEvent — audit log of every inbound Paymob webhook (idempotency).
+//
+// MONEY: all EGP columns are Decimal(12,2). NEVER Float. NEVER Int cents here.
+// CONCURRENCY: Wallet.version is used for optimistic concurrency on balance updates.
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Wallet {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId   String   @unique @map("customer_id") @db.Uuid
+  availableEgp Decimal  @default(0) @map("available_egp") @db.Decimal(12, 2)
+  pendingEgp   Decimal  @default(0) @map("pending_egp") @db.Decimal(12, 2)
+  version      Int      @default(0)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  customer     User                @relation(fields: [customerId], references: [id])
+  transactions WalletTransaction[]
+
+  @@map("wallets")
+}
+
+model WalletTransaction {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  walletId            String   @map("wallet_id") @db.Uuid
+  // 'top_up' | 'order_charge' | 'order_refund' | 'reservation' | 'reservation_release'
+  type                String   @db.VarChar(30)
+  // 'pending' | 'completed' | 'failed'
+  status              String   @db.VarChar(20)
+  amountEgp           Decimal  @map("amount_egp") @db.Decimal(12, 2)
+  balanceAfterEgp     Decimal  @default(0) @map("balance_after_egp") @db.Decimal(12, 2)
+  paymobTransactionId String?  @unique @map("paymob_transaction_id") @db.VarChar(100)
+  internalRef         String   @unique @map("internal_ref") @db.VarChar(100)
+  orderId             String?  @map("order_id") @db.Uuid
+  descriptionAr       String   @map("description_ar") @db.VarChar(255)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  wallet Wallet @relation(fields: [walletId], references: [id])
+
+  @@index([walletId, createdAt(sort: Desc)], name: "idx_wallet_transactions_wallet_created")
+  @@map("wallet_transactions")
+}
+
+model PaymobWebhookEvent {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // Paymob's own transaction ID — UNIQUE nullable so we can store rejected events with null
+  paymobTransactionId String?   @unique @map("paymob_transaction_id") @db.VarChar(100)
+  hmac                String    @db.VarChar(255)
+  rawPayloadJson      Json      @map("raw_payload_json")
+  processedAt         DateTime? @map("processed_at") @db.Timestamptz()
+  // 'pending' | 'processed' | 'rejected'
+  status              String    @db.VarChar(20)
+  rejectReason        String?   @map("reject_reason") @db.VarChar(255)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([status], name: "idx_paymob_webhook_events_status")
+  @@map("paymob_webhook_events")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DARK STORES — Story 12.7: Dark Store Pilot Fulfillment
+//
+// DarkStore           — Hamama-operated fulfillment node.
+// DarkStoreNeighborhood — Join table: which neighborhoods a dark store covers.
+// DarkStoreInventory  — Per-product stock level and ETA at a dark store.
+//
+// Each DarkStore has ONE synthetic Merchant row (isHamamaOperated=true)
+// created at dark-store setup time. This lets OrderItem/OrderPickupStop FKs
+// remain unchanged — they simply reference the synthetic merchant.
+//
+// operatingHoursJson: JSON object { open: 'HH:MM', close: 'HH:MM' } (24-hour).
+// ─────────────────────────────────────────────────────────────────────────────
+
+model DarkStore {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nameAr               String   @map("name_ar") @db.VarChar(255)
+  city                 String   @db.VarChar(100)
+  gpsLat               Decimal  @map("gps_lat") @db.Decimal(10, 7)
+  gpsLng               Decimal  @map("gps_lng") @db.Decimal(10, 7)
+  // JSON: { open: 'HH:MM', close: 'HH:MM' }
+  operatingHoursJson   Json     @map("operating_hours_json")
+  isActive             Boolean  @default(true) @map("is_active")
+  // FK to the synthetic Merchant row created at setup
+  syntheticMerchantId  String   @unique @map("synthetic_merchant_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  syntheticMerchant    Merchant               @relation(fields: [syntheticMerchantId], references: [id])
+  neighborhoodCoverage DarkStoreNeighborhood[]
+  inventory            DarkStoreInventory[]
+
+  @@index([isActive], name: "idx_dark_stores_is_active")
+  @@map("dark_stores")
+}
+
+model DarkStoreNeighborhood {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  darkStoreId    String @map("dark_store_id") @db.Uuid
+  neighborhoodId String @map("neighborhood_id") @db.Uuid
+
+  // Relations
+  darkStore    DarkStore    @relation(fields: [darkStoreId], references: [id])
+  neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id])
+
+  @@unique([darkStoreId, neighborhoodId], name: "uq_dark_store_neighborhood")
+  @@index([neighborhoodId], name: "idx_dark_store_neighborhoods_neighborhood_id")
+  @@map("dark_store_neighborhoods")
+}
+
+model DarkStoreInventory {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  darkStoreId String   @map("dark_store_id") @db.Uuid
+  productId   String   @map("product_id") @db.Uuid
+  stockLevel  Int      @default(0) @map("stock_level")
+  isAvailable Boolean  @default(true) @map("is_available")
+  etaMinutes  Int      @default(30) @map("eta_minutes")
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  darkStore DarkStore @relation(fields: [darkStoreId], references: [id])
+  product   Product   @relation(fields: [productId], references: [id])
+
+  @@unique([darkStoreId, productId], name: "uq_dark_store_inventory")
+  @@index([productId, isAvailable], name: "idx_dark_store_inventory_product_available")
+  @@map("dark_store_inventory")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// SAVED CARDS — Story 13-3: Meeza Card & Saved Card Payments
+// Stores Paymob card tokens for one-tap checkout. Never stores
+// raw card numbers — only Paymob-issued token references.
+// ─────────────────────────────────────────────────────────────────
+
+model SavedCard {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId  String   @map("customer_id") @db.Uuid
+  paymobToken String   @map("paymob_token") @db.VarChar(500)
+  last4       String   @map("last4") @db.VarChar(4)
+  cardType    String   @map("card_type") @db.VarChar(20) // 'meeza' | 'visa' | 'mastercard'
+  expiryMM    String   @map("expiry_mm") @db.VarChar(2)
+  expiryYY    String   @map("expiry_yy") @db.VarChar(2)
+  isDefault   Boolean  @default(false) @map("is_default")
+  isDeleted   Boolean  @default(false) @map("is_deleted")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  customer User @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([paymobToken], name: "uq_saved_cards_paymob_token")
+  @@index([customerId], name: "idx_saved_cards_customer_id")
+  @@map("saved_cards")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// NOTIFICATION PREFERENCES — Story 13-4: Notification Preferences Center
+// One row per user; stores per-category boolean prefs as JSON.
+// ─────────────────────────────────────────────────────────────────
+
+model NotificationPreference {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @unique @map("user_id") @db.Uuid
+  preferences Json     @default("{}")
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// DRIVER CHALLENGE DEFINITIONS — Story 14-2: Driver Gamification
+// Admin-managed challenge templates; shared across all drivers.
+// ─────────────────────────────────────────────────────────────────
+
+model DriverChallengeDefinition {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  titleAr       String   @map("title_ar") @db.VarChar(200)
+  descriptionAr String   @map("description_ar") @db.VarChar(500)
+  period        String   @db.VarChar(10)   // 'daily' | 'weekly'
+  type          String   @db.VarChar(30)   // 'delivery_count' | 'rating_streak' | 'on_time_streak'
+  targetValue   Int      @map("target_value")
+  bonusEgp      Decimal  @map("bonus_egp") @db.Decimal(10, 2)
+  cityId        String?  @map("city_id") @db.Uuid  // null = global
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  progress DriverChallengeProgress[]
+
+  @@index([isActive], name: "idx_driver_challenge_def_active")
+  @@map("driver_challenge_definitions")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// DRIVER CHALLENGE PROGRESS — Story 14-2: Per-driver, per-period
+// One row per (driver, challenge, periodStart). Unique constraint
+// prevents double-counting even under concurrent evaluateChallenges.
+// ─────────────────────────────────────────────────────────────────
+
+model DriverChallengeProgress {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  driverId         String   @map("driver_id") @db.Uuid
+  challengeId      String   @map("challenge_id") @db.Uuid
+  currentValue     Int      @default(0) @map("current_value")
+  completed        Boolean  @default(false)
+  bonusCredited    Boolean  @default(false) @map("bonus_credited")
+  periodStart      DateTime @map("period_start") @db.Timestamptz()
+  periodEnd        DateTime @map("period_end") @db.Timestamptz()
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // Relations
+  driver    Driver                   @relation(fields: [driverId], references: [id])
+  challenge DriverChallengeDefinition @relation(fields: [challengeId], references: [id])
+
+  @@unique([driverId, challengeId, periodStart], name: "uq_driver_challenge_period")
+  @@index([driverId, completed, bonusCredited], name: "idx_driver_challenge_uncredited")
+  @@map("driver_challenge_progress")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// LIVE STREAM SESSIONS — Story 14-3: Live Kitchen Streaming
+// Each broadcast creates one row. Status: idle → live → ended.
+// Agora RTC handles video; we store channel id, viewer counts, and orders.
+// ─────────────────────────────────────────────────────────────────
+
+model LiveStreamSession {
+  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  merchantId              String    @map("merchant_id") @db.Uuid
+  neighborhoodId          String    @map("neighborhood_id") @db.Uuid
+  /// 'idle' | 'live' | 'ended'
+  status                  String    @default("idle") @map("status") @db.VarChar(10)
+  startedAt               DateTime  @default(now()) @map("started_at") @db.Timestamptz()
+  endedAt                 DateTime? @map("ended_at") @db.Timestamptz()
+  peakViewers             Int       @default(0) @map("peak_viewers")
+  totalOrdersDuringStream Int       @default(0) @map("total_orders_during_stream")
+  saveRecording           Boolean   @default(false) @map("save_recording")
+  /// Channel name: hamama-stream-{uuid}; unique per broadcast
+  agoraChannelId          String    @unique @map("agora_channel_id") @db.VarChar(255)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  merchant     Merchant     @relation(fields: [merchantId], references: [id])
+  neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id])
+
+  @@index([merchantId], name: "idx_live_stream_sessions_merchant_id")
+  @@index([neighborhoodId, status], name: "idx_live_stream_sessions_neighborhood_status")
+  @@map("live_stream_sessions")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// MERCHANT DELIVERY SETTLEMENTS — Story 15-2: Delivery Fee Settlement Tracking
+// One record per (order × merchant). Created at order creation when deliveryFee > 0.
+// settledAt null = pending (حمامة owes merchant); settledAt set = paid out.
+// ─────────────────────────────────────────────────────────────────
+
+model MerchantDeliverySettlement {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  merchantId       String    @map("merchant_id") @db.Uuid
+  orderId          String    @map("order_id") @db.Uuid
+  deliveryFeeEgp   Decimal   @map("delivery_fee_egp") @db.Decimal(10, 2)
+  settledAt        DateTime? @map("settled_at") @db.Timestamptz()
+  settledByAdminId String?   @map("settled_by_admin_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  // Relations
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+  order    Order    @relation(fields: [orderId], references: [id])
+
+  @@unique([orderId, merchantId], name: "uq_settlement_order_merchant")
+  @@index([merchantId, settledAt], name: "idx_settlement_merchant_settled")
+  @@map("merchant_delivery_settlements")
+}
+

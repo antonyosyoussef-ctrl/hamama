@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Hamama Merchant",
+    "slug": "hamama-merchant",
+    "version": "1.0.0",
+    "scheme": "hamama-merchant",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.hamama.merchant"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.hamama.merchant"
+    },
+    "plugins": ["expo-router", "@sentry/react-native/expo", "expo-sqlite"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

@@ -1,0 +1,108 @@
+name: Mobile CI/CD (EAS Build)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/customer/**'
+      - 'apps/merchant/**'
+      - 'apps/driver/**'
+      - 'packages/**'
+      - '.github/workflows/mobile-ci-cd.yml'
+
+jobs:
+  # ── Build Customer App ─────────────────────────────────────
+  build-customer:
+    name: EAS Build — Customer App
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Expo + EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build Customer App (iOS + Android)
+        run: eas build --platform all --profile production --non-interactive
+        working-directory: apps/customer
+
+  # ── Build Merchant App ─────────────────────────────────────
+  build-merchant:
+    name: EAS Build — Merchant App
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Expo + EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build Merchant App (iOS + Android)
+        run: eas build --platform all --profile production --non-interactive
+        working-directory: apps/merchant
+
+  # ── Build Driver App ───────────────────────────────────────
+  build-driver:
+    name: EAS Build — Driver App
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Expo + EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build Driver App (iOS + Android)
+        run: eas build --platform all --profile production --non-interactive
+        working-directory: apps/driver

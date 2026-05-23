@@ -1,0 +1,170 @@
+# Story 15-5: k6 Performance Load Tests
+# Runs weekly (Monday 3am) and on manual trigger.
+# NOT triggered on every PR — load tests are too slow for that.
+#
+# Prerequisites:
+#   - Docker Compose stack must be available (uses services: section)
+#   - k6 binary is installed via grafana/k6-action
+#   - Test data seeded via: node scripts/load-tests/seed-load-test-data.ts
+#
+# NFR thresholds (defined in each scenario file):
+#   home_screen:       p95 ≤ 3000ms
+#   product_search:    p95 ≤ 2000ms
+#   order_lifecycle:   error rate < 0.1%
+#   driver_assignment: p95 ≤ 30000ms
+#   push_notification: p95 ≤ 10000ms
+
+name: Performance Load Tests
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'   # Every Monday at 3:00 AM UTC
+  workflow_dispatch:        # Manual trigger from GitHub UI
+
+concurrency:
+  group: performance-tests
+  cancel-in-progress: true
+
+jobs:
+  load-test:
+    name: k6 Load Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hamama
+          POSTGRES_PASSWORD: hamama
+          POSTGRES_DB: hamama_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://hamama:hamama@localhost:5432/hamama_db?schema=public
+      REDIS_URL: redis://localhost:6379
+      APP_ENCRYPTION_KEY: ${{ secrets.APP_ENCRYPTION_KEY }}
+      FIREBASE_PROJECT_ID: demo-test
+      FIREBASE_CLIENT_EMAIL: test@demo-test.iam.gserviceaccount.com
+      FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+      PAYMOB_API_KEY: test-key
+      PAYMOB_HMAC_SECRET: test-secret
+      PAYMOB_VODAFONE_INTEGRATION_ID: '0'
+      PAYMOB_INSTAPAY_INTEGRATION_ID: '0'
+      PAYMOB_IFRAME_ID: '0'
+      PAYMOB_BASE_URL: https://accept.paymob.com/api
+      NODE_ENV: test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply DB migrations
+        working-directory: backend/api
+        run: pnpm prisma migrate deploy
+
+      - name: Seed load test data
+        working-directory: backend/api
+        run: node --loader ts-node/esm scripts/load-tests/seed-load-test-data.ts
+        env:
+          LOAD_TEST_SEED: 'true'
+
+      - name: Start backend API
+        working-directory: backend/api
+        run: pnpm start &
+        env:
+          PORT: 3001
+
+      - name: Wait for API to be ready
+        run: |
+          for i in {1..30}; do
+            if curl -sf http://localhost:3001/health; then
+              echo "API is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "API failed to start" && exit 1
+
+      - name: Setup k6
+        uses: grafana/k6-action@v0.3.0
+
+      - name: Create summaries directory
+        run: mkdir -p scripts/load-tests/summaries
+
+      - name: Run home-screen scenario
+        uses: grafana/k6-action@v0.3.0
+        with:
+          filename: scripts/load-tests/scenarios/home-screen.js
+        env:
+          BASE_URL: http://localhost:3001
+
+      - name: Run product-search scenario
+        uses: grafana/k6-action@v0.3.0
+        with:
+          filename: scripts/load-tests/scenarios/product-search.js
+        env:
+          BASE_URL: http://localhost:3001
+
+      - name: Run order-lifecycle scenario
+        uses: grafana/k6-action@v0.3.0
+        with:
+          filename: scripts/load-tests/scenarios/order-lifecycle.js
+        env:
+          BASE_URL: http://localhost:3001
+
+      - name: Run driver-assignment scenario
+        uses: grafana/k6-action@v0.3.0
+        with:
+          filename: scripts/load-tests/scenarios/driver-assignment.js
+        env:
+          BASE_URL: http://localhost:3001
+
+      - name: Run push-notification-timing scenario
+        uses: grafana/k6-action@v0.3.0
+        with:
+          filename: scripts/load-tests/scenarios/push-notification-timing.js
+        env:
+          BASE_URL: http://localhost:3001
+
+      - name: Generate HTML performance report
+        run: node scripts/load-tests/generate-report.js
+
+      - name: Upload performance artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-report-${{ github.run_id }}
+          path: |
+            scripts/load-tests/summaries/
+            scripts/load-tests/performance-report.html
+          retention-days: 30
